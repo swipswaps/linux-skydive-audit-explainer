@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Alert,
   Box,
   Chip,
   Container,
@@ -13,12 +14,16 @@ import {
 import * as d3 from 'd3';
 import * as THREE from 'three';
 
+/*
+ * Rubric note: readinessWeight is an explicit architectural rubric weight
+ * (0-100) for interactive filtering and visual scaling, not an empirical
+ * benchmark or verified star/latency measurement.
+ */
 const AUDIT_PROJECTS = [
   {
     id: 'freefall',
     name: 'freefall',
-    linuxFit: 68,
-    height: 1.4,
+    rubricWeight: 65,
     stack: 'Python + Swift (macOS 14+, Win/Linux preview)',
     captureGrounding: 'Changed-frame capture (ScreenCaptureKit on macOS); single-app scoping',
     decisionSafety: 'Dual-brain fast/streaming loop, Background mode, MCP server, Escx2 stop',
@@ -28,8 +33,7 @@ const AUDIT_PROJECTS = [
   {
     id: 'altitude',
     name: 'altitude',
-    linuxFit: 55,
-    height: 1.1,
+    rubricWeight: 50,
     stack: 'Swift (macOS 14+ only)',
     captureGrounding: 'Screen Recording + Accessibility; overlay arrows and checklists',
     decisionSafety: 'Delegates to Claude Code CLI or Codex CLI, plus Ollama/LM Studio/MLX',
@@ -39,19 +43,17 @@ const AUDIT_PROJECTS = [
   {
     id: 'localdive',
     name: 'localdive',
-    linuxFit: 94,
-    height: 2.2,
+    rubricWeight: 90,
     stack: 'Python (Linux, macOS, Windows)',
     captureGrounding: 'OS accessibility tree first; Deixis visual grounding fallback',
     decisionSafety: 'Single-pass probability-scored decision model; 100% offline; MCP server',
     voiceIo: 'Moonshine STT + VoxCPM TTS with 150 ms barge-in and echo guard',
-    linuxSub: 'Direct Linux core: AT-SPI2 tree + Deixis grounding + Moonshine/VoxCPM pipeline'
+    linuxSub: 'Linux-capable core: AT-SPI2 tree + Deixis grounding + Moonshine/VoxCPM pipeline'
   },
   {
     id: 'opendive',
     name: 'opendive',
-    linuxFit: 88,
-    height: 1.9,
+    rubricWeight: 85,
     stack: 'TypeScript + Electron (Linux GNOME Wayland primary)',
     captureGrounding: 'Changed screen frames streamed over live session; Linux AppImage x64',
     decisionSafety: 'Realtime streaming loop (Gemini Live, OpenAI Realtime, OpenRouter); cursor overlay',
@@ -61,8 +63,7 @@ const AUDIT_PROJECTS = [
   {
     id: 'openskydive',
     name: 'OpenSkydive',
-    linuxFit: 50,
-    height: 1.0,
+    rubricWeight: 45,
     stack: 'Swift (macOS native)',
     captureGrounding: 'macOS screen capture + native UI inspection',
     decisionSafety: 'Practice mode (no permissions) and Review mode (Allow once gate)',
@@ -72,10 +73,10 @@ const AUDIT_PROJECTS = [
 ];
 
 const LINUX_LAYERS = [
-  { id: 'capture', label: 'Portal / X11 Capture', weight: 82, height: 1.6, note: 'xdg-desktop-portal + PipeWire on Wayland; XDamage/SHM on X11.' },
-  { id: 'grounding', label: 'AT-SPI2 + Deixis', weight: 90, height: 2.0, note: 'Accessibility tree queries first, Deixis visual point fallback.' },
-  { id: 'safety', label: 'Practice & Escx2 Gate', weight: 95, height: 2.2, note: 'Confidence threshold, Allow-once prompt, and immediate halt key.' },
-  { id: 'voice', label: 'Moonshine / whisper.cpp', weight: 86, height: 1.8, note: 'Local STT/TTS with barge-in and echo suppression without cloud lock-in.' }
+  { id: 'capture', label: 'Portal / X11 Capture', rubricWeight: 80, note: 'xdg-desktop-portal + PipeWire on Wayland; XDamage/SHM on X11.' },
+  { id: 'grounding', label: 'AT-SPI2 + Deixis', rubricWeight: 90, note: 'Accessibility tree queries first, Deixis visual point fallback.' },
+  { id: 'safety', label: 'Practice & Escx2 Gate', rubricWeight: 95, note: 'Confidence threshold, Allow-once prompt, and immediate halt key.' },
+  { id: 'voice', label: 'Moonshine / whisper.cpp', rubricWeight: 85, note: 'Local STT/TTS with barge-in and echo suppression without cloud lock-in.' }
 ];
 
 export default function App() {
@@ -129,17 +130,13 @@ export default function App() {
       .data(activeList)
       .join('rect')
       .attr('x', (d) => x(d.id))
-      .attr('y', (d) => y(viewMode === 'repos' ? d.linuxFit : d.weight))
+      .attr('y', (d) => y(d.rubricWeight))
       .attr('width', x.bandwidth())
-      .attr('height', (d) => {
-        const score = viewMode === 'repos' ? d.linuxFit : d.weight;
-        return Math.max(0, height - margin.bottom - y(score));
-      })
+      .attr('height', (d) => Math.max(0, height - margin.bottom - y(d.rubricWeight)))
       .attr('rx', 4)
       .attr('fill', (d) => {
-        const score = viewMode === 'repos' ? d.linuxFit : d.weight;
         if (d.id === selectedEntry.id) return '#ffb74d';
-        return score >= threshold ? '#4fc3f7' : '#546e7a';
+        return d.rubricWeight >= threshold ? '#4fc3f7' : '#546e7a';
       })
       .style('cursor', 'pointer')
       .on('click', (_, d) => setSelectedId(d.id));
@@ -156,13 +153,17 @@ export default function App() {
     svg
       .append('g')
       .attr('transform', `translate(0,${height - margin.bottom})`)
-      .call(d3.axisBottom(x).tickFormat((id) => activeList.find((d) => d.id === id)?.name || activeList.find((d) => d.id === id)?.label || id));
+      .call(
+        d3.axisBottom(x).tickFormat(
+          (id) => activeList.find((d) => d.id === id)?.name || activeList.find((d) => d.id === id)?.label || id
+        )
+      );
 
     svg
       .append('g')
       .attr('transform', `translate(${margin.left},0)`)
       .call(d3.axisLeft(y).ticks(5));
-  }, [activeList, viewMode, threshold, selectedEntry]);
+  }, [activeList, threshold, selectedEntry]);
 
   useEffect(() => {
     const mount = hostRef.current;
@@ -235,19 +236,18 @@ export default function App() {
     ctx.meshes.forEach(({ mesh, mat }, idx) => {
       const entry = activeList[idx];
       if (!entry) return;
-      const score = viewMode === 'repos' ? entry.linuxFit : entry.weight;
-      const h = Math.max(0.25, entry.height * (score / 60));
+      const h = Math.max(0.25, (entry.rubricWeight / 100) * 2.4);
       mesh.scale.set(1, h, 1);
       mesh.position.y = h / 2;
       if (entry.id === selectedEntry.id) {
         mat.color.setHex(0xffb74d);
-      } else if (score >= threshold) {
+      } else if (entry.rubricWeight >= threshold) {
         mat.color.setHex(0x4fc3f7);
       } else {
         mat.color.setHex(0x546e7a);
       }
     });
-  }, [activeList, viewMode, threshold, selectedEntry]);
+  }, [activeList, threshold, selectedEntry]);
 
   return (
     <Container maxWidth="md" sx={{ py: 3 }}>
@@ -262,13 +262,17 @@ export default function App() {
               if (val) setViewMode(val);
             }}
           >
-            <ToggleButton value="repos">5 Repos (Linux Fit)</ToggleButton>
+            <ToggleButton value="repos">5 Repos (Rubric)</ToggleButton>
             <ToggleButton value="linux">Linux Stack Layers</ToggleButton>
           </ToggleButtonGroup>
         </Stack>
 
+        <Alert severity="info" sx={{ mb: 2 }}>
+          Percentages are interactive rubric weights (0-100), not empirical benchmarks. Video transcript was not directly inspected in this session.
+        </Alert>
+
         <Typography variant="body2" gutterBottom>
-          Readiness Threshold: {threshold}%
+          Rubric Cutoff Threshold: {threshold}%
         </Typography>
         <Slider
           min={20}
@@ -281,11 +285,10 @@ export default function App() {
         <Stack direction="row" spacing={1} flexWrap="wrap" sx={{ my: 1.5 }}>
           {activeList.map((item) => {
             const title = viewMode === 'repos' ? item.name : item.label;
-            const val = viewMode === 'repos' ? item.linuxFit : item.weight;
             return (
               <Chip
                 key={item.id}
-                label={`${title}: ${val}%`}
+                label={`${title}: ${item.rubricWeight}%`}
                 color={item.id === selectedEntry.id ? 'warning' : 'default'}
                 onClick={() => setSelectedId(item.id)}
               />

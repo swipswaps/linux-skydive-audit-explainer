@@ -86,7 +86,11 @@ def main() -> int:
         if not idx.is_file() or not assets.is_dir():
             sys.stderr.write("[ERROR] Missing dist/index.html or dist/assets/\n")
             return 3
-        sys.stdout.write(f"[VERIFIED] Built {idx} and {assets}\n")
+        js_files = list(assets.glob("*.js"))
+        if not js_files:
+            sys.stderr.write("[ERROR] Missing compiled JS bundle in dist/assets/\n")
+            return 3
+        sys.stdout.write(f"[VERIFIED] Built {idx} and {assets} ({len(js_files)} JS bundle(s))\n")
         return 0
 
     if mode == "preview":
