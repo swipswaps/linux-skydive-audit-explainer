@@ -15,68 +15,113 @@ import * as d3 from 'd3';
 import * as THREE from 'three';
 
 /*
- * Rubric note: readinessWeight is an explicit architectural rubric weight
- * (0-100) for interactive filtering and visual scaling, not an empirical
- * benchmark or verified star/latency measurement.
+ * Rubric note: rubricWeight is a user-adjustable rubric score (0-100) for
+ * visual comparison and threshold filtering, not an empirical benchmark.
  */
-const AUDIT_PROJECTS = [
+const REPO_AUDITS = [
   {
     id: 'freefall',
     name: 'freefall',
     rubricWeight: 65,
-    stack: 'Python + Swift (macOS 14+, Win/Linux preview)',
-    captureGrounding: 'Changed-frame capture (ScreenCaptureKit on macOS); single-app scoping',
-    decisionSafety: 'Dual-brain fast/streaming loop, Background mode, MCP server, Escx2 stop',
-    voiceIo: 'BYO APIs (OpenAI, Anthropic, Gemini, OpenRouter) + Ollama / LM Studio',
-    linuxSub: 'xdg-desktop-portal + PipeWire / XDamage capture; AT-SPI2 + ydotool/libei input'
+    summary: 'Python brain + Swift client; dual-brain fast/streaming loop, MCP server, Escx2 stop, and BYO/local models.',
+    macosPrimitives: 'ScreenCaptureKit frame diffing, macOS Accessibility controls, Keychain, Escx2 global stop',
+    linuxEquivalents: 'xdg-desktop-portal + PipeWire (or X11 XDamage), AT-SPI2 + ydotool/libei, evdev hotkey',
+    linuxCode: [
+      '# Probe AT-SPI2 desktop accessibility tree and Wayland session vars',
+      'python3 -c "import pyatspi; d=pyatspi.Registry.getDesktop(0); print(d.name, d.childCount)"',
+      'env | grep -E "XDG_SESSION_TYPE|WAYLAND_DISPLAY|DISPLAY"'
+    ].join('\n')
   },
   {
     id: 'altitude',
     name: 'altitude',
     rubricWeight: 50,
-    stack: 'Swift (macOS 14+ only)',
-    captureGrounding: 'Screen Recording + Accessibility; overlay arrows and checklists',
-    decisionSafety: 'Delegates to Claude Code CLI or Codex CLI, plus Ollama/LM Studio/MLX',
-    voiceIo: 'On-device Whisper STT + optional Kokoro TTS',
-    linuxSub: 'GTK4 Layer Shell overlay; Ollama qwen3-vl:4b / llama.cpp; whisper.cpp + Kokoro'
+    summary: 'macOS Swift assistant with overlay arrows/checklists, CLI delegation (Claude Code / Codex), Whisper, and Kokoro.',
+    macosPrimitives: 'NSWindow/CoreGraphics screen overlay arrows, macOS Accessibility, Apple MLX',
+    linuxEquivalents: 'GTK4 Layer Shell / X11 override-redirect overlay, Ollama/llama.cpp, whisper.cpp + Kokoro',
+    linuxCode: [
+      '# Run local vision/text inference via Ollama and transcribe audio via whisper.cpp',
+      'ollama run qwen3-vl:4b "Locate the submit button coordinates in the screenshot"',
+      'whisper-cli -m models/ggml-base.en.bin -f voice_prompt.wav --no-timestamps'
+    ].join('\n')
   },
   {
     id: 'localdive',
     name: 'localdive',
     rubricWeight: 90,
-    stack: 'Python (Linux, macOS, Windows)',
-    captureGrounding: 'OS accessibility tree first; Deixis visual grounding fallback',
-    decisionSafety: 'Single-pass probability-scored decision model; 100% offline; MCP server',
-    voiceIo: 'Moonshine STT + VoxCPM TTS with 150 ms barge-in and echo guard',
-    linuxSub: 'Linux-capable core: AT-SPI2 tree + Deixis grounding + Moonshine/VoxCPM pipeline'
+    summary: 'Cross-platform Python offline voice + screen agent using accessibility tree first, Deixis grounding, Moonshine, and VoxCPM.',
+    macosPrimitives: 'macOS Accessibility UI inspection + local speech/vision models',
+    linuxEquivalents: 'Linux AT-SPI2 + Deixis visual fallback + Moonshine STT + VoxCPM TTS + MCP server',
+    linuxCode: [
+      '# Install localdive and verify local runtime health on Linux',
+      'uv tool install --python 3.12 "localdive[all] @ https://localdive.org/downloads/localdive-0.1.0-py3-none-any.whl"',
+      'localdive doctor && localdive up'
+    ].join('\n')
   },
   {
     id: 'opendive',
     name: 'opendive',
     rubricWeight: 85,
-    stack: 'TypeScript + Electron (Linux GNOME Wayland primary)',
-    captureGrounding: 'Changed screen frames streamed over live session; Linux AppImage x64',
-    decisionSafety: 'Realtime streaming loop (Gemini Live, OpenAI Realtime, OpenRouter); cursor overlay',
-    voiceIo: 'Live PCM audio stream; optional local whisper.cpp fallback',
-    linuxSub: 'Wayland portal capture + whisper.cpp local STT + non-Electron input/overlay layer'
+    summary: 'TypeScript/Electron voice + screen agent targeting Linux GNOME Wayland with AppImage x64 and optional local whisper.cpp.',
+    macosPrimitives: 'Electron desktopCapturer + native pointer/keyboard injection + cursor overlay',
+    linuxEquivalents: 'GNOME RemoteDesktop / PipeWire portal + whisper.cpp local STT + ydotoold/wlrctl input',
+    linuxCode: [
+      '# Launch Opendive from source on Linux and verify PipeWire/portal media stream',
+      'git clone https://github.com/BOT-HARI-01/opendive.git && cd opendive',
+      'npm install && cp .env.example .env && npm start'
+    ].join('\n')
   },
   {
     id: 'openskydive',
     name: 'OpenSkydive',
     rubricWeight: 45,
-    stack: 'Swift (macOS native)',
-    captureGrounding: 'macOS screen capture + native UI inspection',
-    decisionSafety: 'Practice mode (no permissions) and Review mode (Allow once gate)',
-    voiceIo: 'Local-first; Apple Intelligence, MLX Qwen3 4B, Ollama qwen3-vl:4b, Dexter-1',
-    linuxSub: 'Port Practice/Review gate state machine; swap MLX for Ollama / CUDA Dexter-1'
+    summary: 'Safety-gated macOS Swift agent featuring Practice mode (no permissions) and Review mode (Allow once confirmation).',
+    macosPrimitives: 'macOS native UI capture/action + Apple Intelligence / MLX Qwen3 4B',
+    linuxEquivalents: 'Dry-run/Practice state machine + explicit CLI/GUI confirmation gate + Ollama / CUDA Dexter-1',
+    linuxCode: [
+      '# Serve local vision-language model via llama.cpp server for safety-gated dry-run planning',
+      'llama-server -m qwen3-vl-4b-q4_k_m.gguf --host 127.0.0.1 --port 8080 -c 4096'
+    ].join('\n')
   }
 ];
 
-const LINUX_LAYERS = [
-  { id: 'capture', label: 'Portal / X11 Capture', rubricWeight: 80, note: 'xdg-desktop-portal + PipeWire on Wayland; XDamage/SHM on X11.' },
-  { id: 'grounding', label: 'AT-SPI2 + Deixis', rubricWeight: 90, note: 'Accessibility tree queries first, Deixis visual point fallback.' },
-  { id: 'safety', label: 'Practice & Escx2 Gate', rubricWeight: 95, note: 'Confidence threshold, Allow-once prompt, and immediate halt key.' },
-  { id: 'voice', label: 'Moonshine / whisper.cpp', rubricWeight: 85, note: 'Local STT/TTS with barge-in and echo suppression without cloud lock-in.' }
+const FEATURE_MAPPINGS = [
+  {
+    id: 'capture-stream',
+    name: 'Changed-Frame Screen Capture',
+    rubricWeight: 82,
+    summary: 'Send only changed frames or app-scoped windows rather than continuous full-screen video.',
+    macosPrimitives: 'ScreenCaptureKit + per-app exclusion (--exclude-app / Private mode)',
+    linuxEquivalents: 'xdg-desktop-portal ScreenCast + PipeWire / GStreamer on Wayland; XDamage/MIT-SHM on X11',
+    linuxCode: [
+      '# Inspect PipeWire nodes and active screen-cast streams on Linux',
+      'pw-cli ls Node | grep -E "node.name|media.class"'
+    ].join('\n')
+  },
+  {
+    id: 'grounding-input',
+    name: 'Accessibility Tree + Pointer/Key Actuation',
+    rubricWeight: 90,
+    summary: 'Query semantic UI controls first; fall back to visual grounding and bounded pointer/key events.',
+    macosPrimitives: 'AXUIElement tree queries + CGEvent synthetic clicks/keys',
+    linuxEquivalents: 'AT-SPI2 (pyatspi / busctl) for semantic widgets + ydotool / libei / xdotool for input',
+    linuxCode: [
+      '# Send synthetic key or pointer events via ydotool on Linux',
+      'ydotool key 1:1 && ydotool mousemove --absolute -x 420 -y 280'
+    ].join('\n')
+  },
+  {
+    id: 'voice-bargein',
+    name: 'Local STT / TTS & Barge-In / Interrupt',
+    rubricWeight: 86,
+    summary: 'Transcribe speech locally (Moonshine, whisper.cpp), synthesize replies (VoxCPM, Kokoro), and allow instant interrupt.',
+    macosPrimitives: 'AVAudioEngine + on-device Whisper/Kokoro + Escx2 interrupt',
+    linuxEquivalents: 'PipeWire/ALSA capture + Moonshine / whisper.cpp + VoxCPM / Kokoro + evdev/hotkey cancel',
+    linuxCode: [
+      '# Capture 16 kHz mono WAV via PipeWire pw-record and transcribe with whisper.cpp',
+      'pw-record --rate 16000 --channels 1 /tmp/cmd.wav && whisper-cli -m /tmp/ggml-tiny.en.bin -f /tmp/cmd.wav'
+    ].join('\n')
+  }
 ];
 
 export default function App() {
@@ -88,19 +133,19 @@ export default function App() {
   const hostRef = useRef(null);
   const sceneRef = useRef(null);
 
-  const activeList = viewMode === 'repos' ? AUDIT_PROJECTS : LINUX_LAYERS;
-  const barCount = activeList.length;
+  const items = viewMode === 'repos' ? REPO_AUDITS : FEATURE_MAPPINGS;
+  const barCount = items.length;
 
-  const selectedEntry = useMemo(
-    () => activeList.find((item) => item.id === selectedId) || activeList[0],
-    [activeList, selectedId]
+  const selectedItem = useMemo(
+    () => items.find((item) => item.id === selectedId) || items[0],
+    [items, selectedId]
   );
 
   useEffect(() => {
-    if (!activeList.some((item) => item.id === selectedId) && activeList[0]) {
-      setSelectedId(activeList[0].id);
+    if (!items.some((item) => item.id === selectedId) && items[0]) {
+      setSelectedId(items[0].id);
     }
-  }, [activeList, selectedId]);
+  }, [items, selectedId]);
 
   useEffect(() => {
     const svgNode = svgRef.current;
@@ -112,7 +157,7 @@ export default function App() {
 
     const x = d3
       .scaleBand()
-      .domain(activeList.map((d) => d.id))
+      .domain(items.map((d) => d.id))
       .range([margin.left, width - margin.right])
       .padding(0.24);
 
@@ -127,7 +172,7 @@ export default function App() {
 
     svg
       .selectAll('rect')
-      .data(activeList)
+      .data(items)
       .join('rect')
       .attr('x', (d) => x(d.id))
       .attr('y', (d) => y(d.rubricWeight))
@@ -135,7 +180,7 @@ export default function App() {
       .attr('height', (d) => Math.max(0, height - margin.bottom - y(d.rubricWeight)))
       .attr('rx', 4)
       .attr('fill', (d) => {
-        if (d.id === selectedEntry.id) return '#ffb74d';
+        if (d.id === selectedItem.id) return '#ffb74d';
         return d.rubricWeight >= threshold ? '#4fc3f7' : '#546e7a';
       })
       .style('cursor', 'pointer')
@@ -153,17 +198,13 @@ export default function App() {
     svg
       .append('g')
       .attr('transform', `translate(0,${height - margin.bottom})`)
-      .call(
-        d3.axisBottom(x).tickFormat(
-          (id) => activeList.find((d) => d.id === id)?.name || activeList.find((d) => d.id === id)?.label || id
-        )
-      );
+      .call(d3.axisBottom(x).tickFormat((id) => items.find((d) => d.id === id)?.name || id));
 
     svg
       .append('g')
       .attr('transform', `translate(${margin.left},0)`)
       .call(d3.axisLeft(y).ticks(5));
-  }, [activeList, threshold, selectedEntry]);
+  }, [items, threshold, selectedItem]);
 
   useEffect(() => {
     const mount = hostRef.current;
@@ -234,12 +275,12 @@ export default function App() {
     const ctx = sceneRef.current;
     if (!ctx) return;
     ctx.meshes.forEach(({ mesh, mat }, idx) => {
-      const entry = activeList[idx];
+      const entry = items[idx];
       if (!entry) return;
       const h = Math.max(0.25, (entry.rubricWeight / 100) * 2.4);
       mesh.scale.set(1, h, 1);
       mesh.position.y = h / 2;
-      if (entry.id === selectedEntry.id) {
+      if (entry.id === selectedItem.id) {
         mat.color.setHex(0xffb74d);
       } else if (entry.rubricWeight >= threshold) {
         mat.color.setHex(0x4fc3f7);
@@ -247,13 +288,13 @@ export default function App() {
         mat.color.setHex(0x546e7a);
       }
     });
-  }, [activeList, threshold, selectedEntry]);
+  }, [items, threshold, selectedItem]);
 
   return (
     <Container maxWidth="md" sx={{ py: 3 }}>
       <Paper sx={{ p: 3 }}>
         <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" spacing={2} sx={{ mb: 2 }}>
-          <Typography variant="h6">Skydive Alternatives & Linux Component Audit</Typography>
+          <Typography variant="h6">Linux Skydive Audit Explainer</Typography>
           <ToggleButtonGroup
             size="small"
             exclusive
@@ -262,17 +303,17 @@ export default function App() {
               if (val) setViewMode(val);
             }}
           >
-            <ToggleButton value="repos">5 Repos (Rubric)</ToggleButton>
-            <ToggleButton value="linux">Linux Stack Layers</ToggleButton>
+            <ToggleButton value="repos">5 Repositories</ToggleButton>
+            <ToggleButton value="features">Feature Substitutes</ToggleButton>
           </ToggleButtonGroup>
         </Stack>
 
         <Alert severity="info" sx={{ mb: 2 }}>
-          Percentages are interactive rubric weights (0-100), not empirical benchmarks. Video transcript was not directly inspected in this session.
+          Rubric weights (0-100) are interactive filters, not empirical benchmarks. Linux commands below are illustrative CLI equivalents for Linux environments.
         </Alert>
 
         <Typography variant="body2" gutterBottom>
-          Rubric Cutoff Threshold: {threshold}%
+          Rubric Threshold: {threshold}%
         </Typography>
         <Slider
           min={20}
@@ -283,32 +324,37 @@ export default function App() {
         />
 
         <Stack direction="row" spacing={1} flexWrap="wrap" sx={{ my: 1.5 }}>
-          {activeList.map((item) => {
-            const title = viewMode === 'repos' ? item.name : item.label;
-            return (
-              <Chip
-                key={item.id}
-                label={`${title}: ${item.rubricWeight}%`}
-                color={item.id === selectedEntry.id ? 'warning' : 'default'}
-                onClick={() => setSelectedId(item.id)}
-              />
-            );
-          })}
+          {items.map((item) => (
+            <Chip
+              key={item.id}
+              label={`${item.name}: ${item.rubricWeight}%`}
+              color={item.id === selectedItem.id ? 'warning' : 'default'}
+              onClick={() => setSelectedId(item.id)}
+            />
+          ))}
         </Stack>
 
-        {viewMode === 'repos' ? (
-          <Stack spacing={0.5} sx={{ mb: 2 }}>
-            <Typography variant="subtitle1">{selectedEntry.name} — {selectedEntry.stack}</Typography>
-            <Typography variant="body2">Capture & Grounding: {selectedEntry.captureGrounding}</Typography>
-            <Typography variant="body2">Decision & Safety: {selectedEntry.decisionSafety}</Typography>
-            <Typography variant="body2">Voice I/O: {selectedEntry.voiceIo}</Typography>
-            <Typography variant="body2" color="secondary.main">Linux Substitute: {selectedEntry.linuxSub}</Typography>
-          </Stack>
-        ) : (
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            {selectedEntry.label}: {selectedEntry.note}
+        <Stack spacing={0.75} sx={{ mb: 2 }}>
+          <Typography variant="subtitle1">{selectedItem.name}</Typography>
+          <Typography variant="body2">{selectedItem.summary}</Typography>
+          <Typography variant="body2">macOS Primitives: {selectedItem.macosPrimitives}</Typography>
+          <Typography variant="body2" color="secondary.main">
+            Linux Equivalents & Components: {selectedItem.linuxEquivalents}
           </Typography>
-        )}
+          <Box
+            component="pre"
+            sx={{
+              p: 1.5,
+              borderRadius: 1,
+              bgcolor: 'grey.900',
+              overflowX: 'auto',
+              fontSize: '0.8rem',
+              m: 0
+            }}
+          >
+            <code>{selectedItem.linuxCode}</code>
+          </Box>
+        </Stack>
 
         <Box sx={{ mb: 2 }}>
           <svg ref={svgRef} style={{ width: '100%', height: 'auto', display: 'block' }} />
